@@ -13,6 +13,13 @@
 <body>
 <div id="app"><p style="text-align:center;padding:40px;font-family:sans-serif">កំពុងផ្ទុក...</p></div>
 <div id="toast"></div>
-<script type="module" src="/js/app.js"></script>
+<script type="module" src="/js/app.js" onerror="window.__loadErr=1"></script>
+<script>
+setTimeout(function(){
+  if(!window.__appStarted){
+    document.getElementById('app').innerHTML='<div style="max-width:520px;margin:40px auto;padding:20px;font-family:sans-serif;line-height:1.8"><h2 style="color:#9b1c31">⚠ កម្មវិធីមិនអាចចាប់ផ្តើមបាន</h2><p>ឯកសារ JavaScript ផ្ទុកមិនបាន។ ពិនិត្យថា folder <b>js</b> និង <b>css</b> ត្រូវបាន Upload ទៅ GitHub នៅកម្រិតដំបូង (ក្បែរ index.html) ហើយមាន js/app.js, js/fb.js, js/config.js ជាដើម។</p><p style="color:#777;font-size:13px">បើក /js/app.js ក្នុង browser៖ ត្រូវឃើញកូដ JavaScript មិនមែនទំព័រ HTML។</p></div>';
+  }
+},5000);
+</script>
 </body>
 </html>
