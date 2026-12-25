@@ -14,7 +14,7 @@ export const DEFAULTS = {
   brand: "ធៀបឌីជីថល",
   price: 10,                       // តម្លៃក្នុងមួយធៀប (USD)
   payInfo: "ទូទាត់តាម ABA / Wing / ធនាគារណាមួយ រួចផ្ញើរូបបញ្ជាក់មកកាន់ Telegram ឬ Messenger ខាងក្រោម។",
-  qr: "https://drive.google.com/file/d/10nd2ec4pa1WDq1QYxRlsz6q2zq5S8gN2/view?usp=sharing",                          // URL រូប QR ទូទាត់ប្រាក់ (ជម្រើស)
+  qr: "https://pay.ababank.com/oRF8/akkkux8x",                          // URL រូប QR ទូទាត់ប្រាក់ (ជម្រើស)
   telegram: "https://t.me/sngoeun_devith",
   messenger: "https://m.me/sngoeun.devith"
 };
