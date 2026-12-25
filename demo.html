@@ -1,0 +1,11 @@
+<!doctype html><html lang="km"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo ម៉ូតធៀប</title>
+<link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Bokor&family=Dangrek&family=Hanuman:wght@400;700&family=Koulen&family=Moul&family=Moulpali&family=Siemreap&family=Kantumruy+Pro:wght@400;600&family=Great+Vibes&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/invite.css">
+<style>html,body{margin:0;height:100%}#r{height:100dvh;max-width:480px;margin:auto}</style></head><body><div id="r"></div>
+<script type="module">
+import {renderInvite} from '/js/render.js'; import {sampleInvite,samplePhotos} from '/js/templates.js';
+const q=new URLSearchParams(location.search); const inv=sampleInvite(q.get('e')||'wedding',q.get('t')||undefined);
+if(q.get('music')) inv.media.music=q.get('music'); 
+window.ctl=renderInvite(document.getElementById('r'),inv,samplePhotos(8),{noGate:q.get('gate')==='0',guest:q.get('to')||'',brand:'ធៀបឌីជីថល'});
+</script></body></html>
