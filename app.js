@@ -5,6 +5,17 @@ import { editor } from './editor.js';
 import { manage } from './manage.js';
 import { admin } from './admin.js';
 import { viewer } from './viewer.js';
+import { firebaseConfig } from './config.js';
+import { esc } from './util.js';
+
+window.__appStarted = true;
+const fatal = (title, detail) => {
+  app.innerHTML = `<div style="max-width:520px;margin:40px auto;padding:20px;font-family:Battambang,sans-serif;line-height:1.9">
+    <h2 style="color:#9b1c31">⚠ ${esc(title)}</h2><p style="word-break:break-word;background:#fff3f3;padding:10px;border-radius:10px">${esc(detail || '')}</p></div>`;
+};
+addEventListener('error', e => { if (/កំពុងផ្ទុក/.test(app.textContent)) fatal('មានកំហុសក្នុងកូដ', e.message); });
+addEventListener('unhandledrejection', e => { if (/កំពុងផ្ទុក/.test(app.textContent)) fatal('មានកំហុស', String(e.reason?.code || e.reason?.message || e.reason)); });
+const tm = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 
 const routes = [
   [/^\/$/, () => landing()],
@@ -32,10 +43,16 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('popstate', route);
 
-let first = true;
-F.onAuthStateChanged(F.auth, async u => {
-  S.user = u; S.profile = null; S.admin = false;
-  if (u) await loadProfile(u);
-  if (first) { first = false; await loadSettings(); ready = true; }
-  route();
-});
+if (/PASTE_/.test(firebaseConfig.apiKey + firebaseConfig.projectId + firebaseConfig.appId)) {
+  fatal('មិនទាន់បំពេញ js/config.js', 'សូមដាក់តម្លៃ firebaseConfig (apiKey, authDomain, projectId, appId) ពី Firebase Console ក្នុងឯកសារ js/config.js ហើយ Commit ឡើងវិញ។');
+} else {
+  let first = true;
+  const start = () => { if (first) { first = false; ready = true; route(); } };
+  setTimeout(start, 7000); // បើ Firebase មិនឆ្លើយតប នៅតែបង្ហាញទំព័រ
+  F.onAuthStateChanged(F.auth, async u => {
+    S.user = u; S.profile = null; S.admin = false;
+    await Promise.all([tm(loadSettings(), 4000), u ? tm(loadProfile(u), 5000) : null]);
+    if (first) { first = false; ready = true; }
+    route();
+  }, err => fatal('Firebase Auth មានបញ្ហា', err.code || err.message));
+}
