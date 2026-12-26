@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // Admin ត្រូវបង្កើតដោយដៃក្នុង Console (document id = UID របស់អ្នក)
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // តម្លៃ/ព័ត៌មានទូទាត់/ទំនាក់ទំនង
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // users: slots = ចំនួនធៀបដែលអាចបង្កើតបាន (1 + ចំនួនធៀបដែលបានបង់), used = ចំនួនដែលបានបង្កើត
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.slots == 1 && request.resource.data.used == 0;
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'name', 'email'])
+        && request.resource.data.used in [resource.data.used, resource.data.used + 1]);
+      allow delete: if isAdmin();
+    }
+
+    // Pack ស៊ុំ/ទ្វារ/ពណ៌ (Admin កែបានតែប៉ុណ្ណោះ)
+    match /packs/{pid} {
+      allow read: if true;
+      allow write: if isAdmin();
+      match /assets/{aid} {
+        allow read: if true;
+        allow write: if isAdmin() && request.resource.data.data.size() < 950000;
+      }
+    }
+
+    match /invites/{slug} {
+      function isOwner() { return signedIn() && resource.data.owner == request.auth.uid; }
+
+      allow get: if resource.data.status == 'approved' || isOwner() || isAdmin();
+      allow list: if isAdmin() || isOwner();
+
+      // បង្កើតបាន លុះត្រាតែ users.used កើនមួយ ហើយនៅក្នុង slots
+      allow create: if signedIn()
+        && slug.matches('^[a-z0-9][a-z0-9-]{2,39}$')
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.status == 'draft'
+        && request.resource.data.paid == false
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.used
+             == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.used + 1
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.used
+             <= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.slots;
+
+      // ម្ចាស់កែបានតែខ្លឹមសារ + ស្នើសុំអនុម័ត (draft/rejected -> pending, ត្រូវមានរូប 10-20)
+      // ស្ថានភាព approved និង paid កែបានតែ Admin ប៉ុណ្ណោះ
+      allow update: if isAdmin() || (isOwner()
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['event', 'template', 'content', 'design', 'media', 'features', 'photoCount',
+              'updatedAt', 'status', 'requestedAt'])
+        && (request.resource.data.status == resource.data.status
+            || (request.resource.data.status == 'pending'
+                && resource.data.status in ['draft', 'rejected']
+                && request.resource.data.photoCount >= 10 && request.resource.data.photoCount <= 20)));
+      allow delete: if isAdmin();
+
+      match /photos/{pid} {
+        function inv() { return get(/databases/$(database)/documents/invites/$(slug)).data; }
+        allow read: if inv().status == 'approved' || (signedIn() && inv().owner == request.auth.uid) || isAdmin();
+        allow create, update: if signedIn() && inv().owner == request.auth.uid
+          && pid.matches('^(p([0-9]|1[0-9])|map|qr)$')
+          && request.resource.data.keys().hasOnly(['data', 'order'])
+          && request.resource.data.data.size() < 900000;
+        allow delete: if (signedIn() && inv().owner == request.auth.uid) || isAdmin();
+      }
+
+      match /rsvps/{rid} {
+        function inv() { return get(/databases/$(database)/documents/invites/$(slug)).data; }
+        allow read, delete: if (signedIn() && inv().owner == request.auth.uid) || isAdmin();
+        allow create: if inv().status == 'approved'
+          && request.resource.data.keys().hasOnly(['name', 'attending', 'count', 'note', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.attending is bool
+          && request.resource.data.count is int && request.resource.data.count >= 1 && request.resource.data.count <= 20
+          && request.resource.data.note is string && request.resource.data.note.size() <= 300
+          && request.resource.data.at == request.time;
+      }
+
+      match /wishes/{wid} {
+        function inv() { return get(/databases/$(database)/documents/invites/$(slug)).data; }
+        allow read: if inv().status == 'approved' || (signedIn() && inv().owner == request.auth.uid) || isAdmin();
+        allow delete: if (signedIn() && inv().owner == request.auth.uid) || isAdmin();
+        allow create: if inv().status == 'approved'
+          && request.resource.data.keys().hasOnly(['name', 'text', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.text is string && request.resource.data.text.size() <= 300
+          && request.resource.data.at == request.time;
+      }
+    }
+  }
+}

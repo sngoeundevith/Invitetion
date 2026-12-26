@@ -1,8 +1,9 @@
 import * as F from './fb.js';
 import { S, app, $, $$, go, toast, shell } from './ctx.js';
-import { EVENTS, TEMPLATES, PALETTES, HEAD_FONTS, BODY_FONTS, FRAMES, ANIMS, FXS, PSTYLES, LAYOUTS, tpl, sampleInvite } from './templates.js';
+import { EVENTS, TEMPLATES, templatesFor, PALETTES, HEAD_FONTS, BODY_FONTS, FRAMES, ANIMS, FXS, PSTYLES, LAYOUTS, tpl, sampleInvite } from './templates.js';
 import { renderInvite, designOf } from './render.js';
 import { esc, compressImage, debounce } from './util.js';
+import { packAssets } from './packs.js';
 import { mini } from './views1.js';
 
 const MIN = 10, MAX = 20;
@@ -18,10 +19,15 @@ export async function editor(slug) {
   const inv = { slug, ...snap.data() };
   inv.content ||= {}; inv.design ||= {}; inv.media ||= {}; inv.features ||= { rsvp: true, wishes: true, countdown: true };
   const ps = await F.getDocs(F.collection(F.db, 'invites', slug, 'photos'));
-  let photos = ps.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.order - b.order);
+  const allp = ps.docs.map(d => ({ id: d.id, ...d.data() }));
+  let photos = allp.filter(p => /^p\d+$/.test(p.id)).sort((a, b) => a.order - b.order);
+  const extra = Object.fromEntries(allp.filter(p => !/^p\d+$/.test(p.id)).map(p => [p.id, p.data]));
+  let assets = await packAssets(inv.template);
+  inv.media.coverVideo ||= '';
   const ref = F.doc(F.db, 'invites', slug);
 
   const build = () => {
+    const _op = [...document.querySelectorAll('#ed details.sec, details.sec')].map(d => d.open);
     const ev = EVENTS[inv.event], c = inv.content, ds = designOf(inv), th = tpl(inv.template);
     const T = (label, path, o = {}) => {
       const v = getPath(inv, path) ?? '';
@@ -35,7 +41,7 @@ export async function editor(slug) {
     $('.form').innerHTML = `
     <details class="sec" open><summary>១. ពិធី និងម៉ូត</summary><div class="in">
       <label class="f">ប្រភេទពិធី</label><div class="tabs" id="evtabs">${Object.entries(EVENTS).map(([k, v]) => `<button type="button" class="tab ${k === inv.event ? 'on' : ''}" data-e="${k}">${v.icon} ${v.label}</button>`).join('')}</div>
-      <label class="f">ម៉ូត</label><div class="gal">${TEMPLATES.filter(t => t.event === inv.event).map(t => `<div class="tcard ${t.id === inv.template ? 'on' : ''}" data-t="${t.id}">${mini(t)}<div class="nm">${esc(t.name)}</div></div>`).join('')}</div>
+      <label class="f">ម៉ូត</label><div class="gal">${templatesFor(inv.event).map(t => `<div class="tcard ${t.id === inv.template ? 'on' : ''}" data-t="${t.id}">${mini(t)}<div class="nm">${esc(t.name)}</div></div>`).join('')}</div>
     </div></details>
     <details class="sec" open><summary>២. ព័ត៌មានធៀប</summary><div class="in">
       ${T('ចំណងជើងតូច', 'content.title')}
@@ -69,7 +75,32 @@ export async function editor(slug) {
     </div></details>
     <details class="sec"><summary>៦. មុខងារ</summary><div class="in">
       ${[['rsvp', 'ឆ្លើយតបការអញ្ជើញ (RSVP)'], ['wishes', 'សៀវភៅជូនពរ'], ['countdown', 'រាប់ថយក្រោយ']].map(([k, l]) => `<label style="display:block"><input type="checkbox" data-chk="features.${k}" ${inv.features[k] !== false ? 'checked' : ''}> ${l}</label>`).join('')}
+    </div></details>
+    <details class="sec"><summary>៧. ព័ត៌មានបន្ថែម (សម្រាប់ម៉ូត «ទំព័រៗ»)</summary><div class="in">
+      <p class="mut">ផ្នែកនេះប្រើក្នុងម៉ូតដែលមានពាក្យ «(ទំព័រៗ)» ដូចធៀបគំរូ (ទ្វារបើក + ទំព័រ ១ ទំព័រ ២)។</p>
+      ${T('ពាក្យក្រោមចំណងជើង (ឧ. កូនប្រុស និង កូនស្រី)', 'content.sub')}
+      ${T('Link វីដេអូផ្ទៃខាងក្រោយទំព័រដំបូង (.mp4 ទុកទទេ = ប្រើរូបទី ១)', 'media.coverVideo', { ph: 'https://.../video.mp4' })}
+      ${T('បញ្ជីភ្ញៀវកិត្តិយស (បើមិនមាន ?to= ឈ្មោះ)', 'content.guests', { area: 1, rows: 2 })}
+      ${T('ថ្ងៃខែតាមចន្ទគតិខ្មែរ', 'content.lunar', { ph: 'ថ្ងៃសុក្រ ១០រោច ខែកត្តិក ...' })}
+      ${T('អត្ថបទអញ្ជើញផ្ទាល់ខ្លួន (ទុកទទេ = ប្រព័ន្ធតែងដោយស្វ័យប្រវត្តិ)', 'content.invText', { area: 1, rows: 4 })}
+      <label class="f">របៀបវារៈច្រើនថ្ងៃ</label>
+      ${(c.days || []).map((d, i) => `<div class="card" style="margin:8px 0;padding:10px"><div style="display:flex;gap:6px"><input class="i" data-p="content.days.${i}.title" value="${esc(d.title)}" placeholder="ឈ្មោះថ្ងៃ"><button type="button" class="btn danger sm" data-delday="${i}">✕ ថ្ងៃ</button></div>
+        ${(d.items || []).map((it, j) => `<div style="display:grid;grid-template-columns:100px 1fr auto;gap:6px;margin-top:6px"><input class="i" type="time" data-p="content.days.${i}.items.${j}.t" value="${esc(it.t)}"><input class="i" data-p="content.days.${i}.items.${j}.x" value="${esc(it.x)}" placeholder="កម្មវិធី"><button type="button" class="btn gray sm" data-delitem="${i}.${j}">✕</button></div>`).join('')}
+        <button type="button" class="btn alt sm" style="margin-top:6px" data-additem="${i}">＋ កម្មវិធី</button></div>`).join('')}
+      <button type="button" class="btn alt sm" id="addday">＋ បន្ថែមថ្ងៃ</button>
+      <label class="f">ទីតាំង៖ រូបផែនទី</label>${extra.map ? `<img src="${extra.map}" style="max-width:180px;border-radius:8px;display:block">` : ''}<input type="file" id="upmap" accept="image/*" hidden><button type="button" class="btn alt sm" id="bmap">${extra.map ? 'ប្តូររូបផែនទី' : '＋ បង្ហោះរូបផែនទី (Screenshot)'}</button>${extra.map ? ' <button type="button" class="btn danger sm" id="xmap">លុប</button>' : ''}
+      <label class="f">អំណោយចងដៃ៖ QR ABA/ធនាគារ</label>${extra.qr ? `<img src="${extra.qr}" style="max-width:140px;border-radius:8px;display:block">` : ''}<input type="file" id="upqr" accept="image/*" hidden><button type="button" class="btn alt sm" id="bqr">${extra.qr ? 'ប្តូរ QR' : '＋ បង្ហោះ QR'}</button>${extra.qr ? ' <button type="button" class="btn danger sm" id="xqr">លុប</button>' : ''}
+      ${T('ឈ្មោះគណនី', 'content.acct', { ph: 'ឈ្មោះគណនី ABA : ...' })}
+      ${T('សារអរគុណ', 'content.thanks', { area: 1, rows: 3 })}
+      <label class="f">ទំនាក់ទំនង (Facebook / Telegram)</label>
+      ${(c.contacts || []).map((k, i) => `<div class="card" style="margin:8px 0;padding:10px"><div class="row2"><input class="i" data-p="content.contacts.${i}.role" value="${esc(k.role)}" placeholder="តួនាទី (កូនកម្លោះ)"><input class="i" data-p="content.contacts.${i}.name" value="${esc(k.name)}" placeholder="ឈ្មោះ"></div>
+        <input class="i" data-p="content.contacts.${i}.fb" value="${esc(k.fb)}" placeholder="Link Facebook" style="margin-top:6px"><div class="row2" style="margin-top:6px"><input class="i" data-p="content.contacts.${i}.tg" value="${esc(k.tg)}" placeholder="Link Telegram"><input class="i" data-p="content.contacts.${i}.phone" value="${esc(k.phone)}" placeholder="លេខទូរស័ព្ទ"></div><button type="button" class="btn gray sm" style="margin-top:6px" data-delct="${i}">✕ លុប</button></div>`).join('')}
+      <button type="button" class="btn alt sm" id="addct">＋ បន្ថែមទំនាក់ទំនង</button>
+      <label class="f">ស៊ុំទំព័រ ២</label>${chips('design.bookFrame', [['', 'តាមម៉ូត/Pack'], ['css', 'ស៊ុំលំនាំដើម'], ['none', 'គ្មាន']], inv.design.bookFrame || '')}
+      <label class="f">ទ្វារ</label>${chips('design.bookDoor', [['', 'តាមម៉ូត/Pack'], ['css', 'ទ្វារលំនាំដើម']], inv.design.bookDoor || '')}
+      <label style="display:block;margin-top:8px"><input type="checkbox" data-chk="features.butterflies" ${inv.features.butterflies !== false ? 'checked' : ''}> មេអំបៅហោះ (ចុចផ្ទុះបេះដូង)</label>
     </div></details>`;
+    document.querySelectorAll('details.sec').forEach((d, i) => { if (_op[i] !== undefined) d.open = _op[i]; });
     wire();
   };
 
@@ -88,7 +119,7 @@ export async function editor(slug) {
   const preview = () => {
     const el = pv(); if (!el) return;
     const top = el.querySelector('.scroller')?.scrollTop || 0;
-    const r = renderInvite(el, inv, photos, { noGate: !gateMode, noMusic: !gateMode, guest: '' });
+    const r = renderInvite(el, inv, photos, { noGate: !gateMode, noMusic: !gateMode, noFx: !gateMode, guest: '', assets, mapImg: extra.map, qrImg: extra.qr });
     if (!gateMode) r.scroller.scrollTop = top;
   };
   const prevDeb = debounce(preview, 250);
@@ -111,7 +142,21 @@ export async function editor(slug) {
       const s = sampleInvite(b.dataset.e); inv.event = b.dataset.e; inv.template = s.template; inv.content = { ...s.content, date: inv.content.date, time: inv.content.time, venue: inv.content.venue, address: inv.content.address, mapUrl: inv.content.mapUrl };
       inv.design = {}; changed(); build();
     });
-    $$('.tcard', f).forEach(t => t.onclick = () => { inv.template = t.dataset.t; inv.design.palette = ''; inv.design.fh = ''; inv.design.fb = ''; ['frame', 'anim', 'fx', 'pstyle', 'layout'].forEach(k => inv.design[k] = ''); changed(); build(); });
+    $$('.tcard', f).forEach(t => t.onclick = () => { inv.template = t.dataset.t; inv.design.palette = ''; inv.design.fh = ''; inv.design.fb = ''; ['frame', 'anim', 'fx', 'pstyle', 'layout', 'bookFrame', 'bookDoor'].forEach(k => inv.design[k] = ''); packAssets(inv.template).then(a => { assets = a; preview(); }); changed(); build(); });
+    // ព័ត៌មានបន្ថែម
+    $$('[data-delday]', f).forEach(b => b.onclick = () => { inv.content.days.splice(+b.dataset.delday, 1); changed(); build(); });
+    $$('[data-additem]', f).forEach(b => b.onclick = () => { (inv.content.days[+b.dataset.additem].items ||= []).push({ t: '', x: '' }); changed(); build(); });
+    $$('[data-delitem]', f).forEach(b => b.onclick = () => { const [i, j] = b.dataset.delitem.split('.').map(Number); inv.content.days[i].items.splice(j, 1); changed(); build(); });
+    $('#addday').onclick = () => { (inv.content.days ||= []).push({ title: '', items: [{ t: '', x: '' }] }); changed(); build(); };
+    $$('[data-delct]', f).forEach(b => b.onclick = () => { inv.content.contacts.splice(+b.dataset.delct, 1); changed(); build(); });
+    $('#addct').onclick = () => { (inv.content.contacts ||= []).push({ role: '', name: '', fb: '', tg: '', phone: '' }); changed(); build(); };
+    const upExtra = (btn, input, key, max, q) => {
+      $(btn, f).onclick = () => $(input, f).click();
+      $(input, f).onchange = async e => { const fl = e.target.files[0]; if (!fl) return;
+        try { const data = await compressImage(fl, max, q); await F.setDoc(F.doc(F.db, 'invites', slug, 'photos', key), { data, order: -1 }); extra[key] = data; build(); preview(); toast('បានបង្ហោះ ✓'); } catch (x) { console.error(x); toast('បង្ហោះមិនបាន'); } };
+      const x = $('#x' + key, f); if (x) x.onclick = async () => { await F.deleteDoc(F.doc(F.db, 'invites', slug, 'photos', key)); delete extra[key]; build(); preview(); };
+    };
+    upExtra('#bmap', '#upmap', 'map', 1000, .8); upExtra('#bqr', '#upqr', 'qr', 700, .88);
     // photos
     $('#padd').onclick = () => $('#pfile').click();
     $('#pfile').onchange = async e => {

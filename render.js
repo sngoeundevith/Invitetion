@@ -1,4 +1,5 @@
 import { EVENTS, PALETTES, tpl } from './templates.js';
+import { renderBook } from './book.js';
 import { esc, khNum, khDate, parseISO, safeUrl, ytId, isDirectMedia, loadYT, makeICS, download } from './util.js';
 
 export function themeOf(inv) {
@@ -18,6 +19,8 @@ const CONF = ['#e8b84a', '#d9566c', '#4aa3d9', '#6bbf7a', '#a077d6'];
 
 export function renderInvite(root, inv, photos, o = {}) {
   root._destroy && root._destroy();
+  root.classList.remove('bk'); root.innerHTML = '';
+  if (tpl(inv.template).layout === 'book') return renderBook(root, inv, photos, o);
   const ev = EVENTS[inv.event] || EVENTS.wedding, c = inv.content || {}, m = inv.media || {};
   const f = { rsvp: true, wishes: true, countdown: true, ...(inv.features || {}) };
   const th = themeOf(inv), ds = designOf(inv);
