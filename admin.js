@@ -12,7 +12,10 @@ export async function admin() {
   if (!S.user) return go('/login');
   if (!S.admin) { shell('<div class="card wait"><h2>គ្មានសិទ្ធិចូល</h2><p>គណនីនេះមិនមែនជា Admin ទេ។</p></div>'); return; }
   shell('<p>កំពុងផ្ទុក...</p>');
-  const [is, us, ps] = await Promise.all([F.getDocs(F.collection(F.db, 'invites')), F.getDocs(F.collection(F.db, 'users')), F.getDocs(F.collection(F.db, 'packs'))]);
+  const errs = [];
+  const safe = (n) => F.getDocs(F.collection(F.db, n)).catch(e => { console.error(n, e); errs.push(n + ': ' + (e.code || e.message)); return { docs: [] }; });
+  const [is, us, ps] = await Promise.all([safe('invites'), safe('users'), safe('packs')]);
+  if (errs.length) toast('⚠ អានទិន្នន័យមិនបាន៖ ' + errs.join(' | ') + ' → សូម Publish firestore.rules ថ្មី');
   const packs = ps.docs.map(d => ({ id: d.id, ...d.data() }));
   const inv = is.docs.map(d => ({ slug: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   const users = us.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
